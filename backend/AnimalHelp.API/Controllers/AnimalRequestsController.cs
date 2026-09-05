@@ -13,9 +13,11 @@ namespace AnimalHelp.API.Controllers;
 [Route("api/[controller]")]
 public class AnimalRequestsController : ControllerBase {
   private readonly AppDbContext _context;
+  private readonly IWebHostEnvironment _environment;
 
-  public AnimalRequestsController (AppDbContext context) {
+  public AnimalRequestsController (AppDbContext context, IWebHostEnvironment environment) {
     _context = context;
+    _environment = environment;
   }
 
   [HttpGet]
@@ -82,27 +84,49 @@ public class AnimalRequestsController : ControllerBase {
         .FirstOrDefaultAsync();
 
     if (request == null)
-      return NotFound(new { message = "Заявку не знайдено." });
+      return NotFound(new { message = "Р—Р°СЏРІРєСѓ РЅРµ Р·РЅР°Р№РґРµРЅРѕ." });
 
     return Ok(request);
   }
 
   [Authorize]
   [HttpPost]
-  public async Task<IActionResult> Create ([FromBody] CreateAnimalRequestDto dto) {
+  [Consumes("multipart/form-data")]
+  public async Task<IActionResult> Create ([FromForm] CreateAnimalRequestDto dto) {
     if (string.IsNullOrWhiteSpace(dto.Title))
-      return BadRequest(new { message = "Поле Title є обов’язковим." });
+      return BadRequest(new { message = "РџРѕР»Рµ Title С” РѕР±РѕРІвЂ™СЏР·РєРѕРІРёРј." });
 
     if (string.IsNullOrWhiteSpace(dto.Description))
-      return BadRequest(new { message = "Поле Description є обов’язковим." });
+      return BadRequest(new { message = "РџРѕР»Рµ Description С” РѕР±РѕРІвЂ™СЏР·РєРѕРІРёРј." });
 
     var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
     if (!int.TryParse(userIdClaim, out var userId))
-      return Unauthorized(new { message = "Некоректний токен користувача." });
+      return Unauthorized(new { message = "РќРµРєРѕСЂРµРєС‚РЅРёР№ С‚РѕРєРµРЅ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°." });
 
     var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId);
     if (user == null)
-      return Unauthorized(new { message = "Користувача не знайдено." });
+      return Unauthorized(new { message = "РљРѕСЂРёСЃС‚СѓРІР°С‡Р° РЅРµ Р·РЅР°Р№РґРµРЅРѕ." });
+
+    string? photoUrl = null;
+    if (dto.Photo is { Length: > 0 }) {
+      if (!dto.Photo.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        return BadRequest(new { message = "РњРѕР¶РЅР° Р·Р°РІР°РЅС‚Р°Р¶СѓРІР°С‚Рё Р»РёС€Рµ Р·РѕР±СЂР°Р¶РµРЅРЅСЏ." });
+
+      const long maxPhotoSize = 5 * 1024 * 1024;
+      if (dto.Photo.Length > maxPhotoSize)
+        return BadRequest(new { message = "Р РѕР·РјС–СЂ С„РѕС‚Рѕ РЅРµ РїРѕРІРёРЅРµРЅ РїРµСЂРµРІРёС‰СѓРІР°С‚Рё 5 РњР‘." });
+
+      var uploadsDirectory = Path.Combine(_environment.WebRootPath, "uploads");
+      Directory.CreateDirectory(uploadsDirectory);
+
+      var extension = Path.GetExtension(dto.Photo.FileName);
+      var fileName = $"{Guid.NewGuid()}{extension}";
+      var filePath = Path.Combine(uploadsDirectory, fileName);
+
+      await using var stream = System.IO.File.Create(filePath);
+      await dto.Photo.CopyToAsync(stream);
+      photoUrl = $"/uploads/{fileName}";
+    }
 
     var entity = new AnimalRequest {
       Title = dto.Title.Trim(),
@@ -114,7 +138,7 @@ public class AnimalRequestsController : ControllerBase {
       Latitude = dto.Latitude,
       Longitude = dto.Longitude,
       Address = !string.IsNullOrWhiteSpace(dto.Address) ? dto.Address.Trim() : dto.Location?.Trim(),
-      PhotoUrl = string.IsNullOrWhiteSpace(dto.PhotoUrl) ? null : dto.PhotoUrl.Trim(),
+      PhotoUrl = photoUrl ?? (string.IsNullOrWhiteSpace(dto.PhotoUrl) ? null : dto.PhotoUrl.Trim()),
       CreatedAt = DateTime.UtcNow,
       UpdatedAt = DateTime.UtcNow,
       CreatedByUserId = userId
@@ -124,7 +148,7 @@ public class AnimalRequestsController : ControllerBase {
     await _context.SaveChangesAsync();
 
     return Ok(new {
-      message = "Заявку створено успішно.",
+      message = "Р—Р°СЏРІРєСѓ СЃС‚РІРѕСЂРµРЅРѕ СѓСЃРїС–С€РЅРѕ.",
       id = entity.Id
     });
   }
@@ -134,19 +158,19 @@ public class AnimalRequestsController : ControllerBase {
   public async Task<IActionResult> UpdateStatus (int id, [FromBody] UpdateStatusRequest dto) {
     var request = await _context.AnimalRequests.FirstOrDefaultAsync(r => r.Id == id);
     if (request == null)
-      return NotFound(new { message = "Заявку не знайдено." });
+      return NotFound(new { message = "Р—Р°СЏРІРєСѓ РЅРµ Р·РЅР°Р№РґРµРЅРѕ." });
 
     var role = User.FindFirstValue(ClaimTypes.Role);
     var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
     if (!int.TryParse(userIdClaim, out var userId))
-      return Unauthorized(new { message = "Некоректний токен користувача." });
+      return Unauthorized(new { message = "РќРµРєРѕСЂРµРєС‚РЅРёР№ С‚РѕРєРµРЅ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°." });
 
     if (role != UserRole.Admin.ToString() && role != UserRole.Volunteer.ToString())
       return Forbid();
 
     if (!TryMapStatusFromFrontend(dto.Status, out var newStatus))
-      return BadRequest(new { message = "Некоректний статус. Дозволено: Pending, In Progress, Completed." });
+      return BadRequest(new { message = "РќРµРєРѕСЂРµРєС‚РЅРёР№ СЃС‚Р°С‚СѓСЃ. Р”РѕР·РІРѕР»РµРЅРѕ: Pending, In Progress, Completed." });
 
     var oldStatus = request.Status;
 
@@ -167,7 +191,7 @@ public class AnimalRequestsController : ControllerBase {
 
     await _context.SaveChangesAsync();
 
-    return Ok(new { message = "Статус оновлено." });
+    return Ok(new { message = "РЎС‚Р°С‚СѓСЃ РѕРЅРѕРІР»РµРЅРѕ." });
   }
 
   [Authorize]
@@ -175,13 +199,13 @@ public class AnimalRequestsController : ControllerBase {
   public async Task<IActionResult> Delete (int id) {
     var request = await _context.AnimalRequests.FirstOrDefaultAsync(r => r.Id == id);
     if (request == null)
-      return NotFound(new { message = "Заявку не знайдено." });
+      return NotFound(new { message = "Р—Р°СЏРІРєСѓ РЅРµ Р·РЅР°Р№РґРµРЅРѕ." });
 
     var role = User.FindFirstValue(ClaimTypes.Role);
     var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
     if (!int.TryParse(userIdClaim, out var userId))
-      return Unauthorized(new { message = "Некоректний токен користувача." });
+      return Unauthorized(new { message = "РќРµРєРѕСЂРµРєС‚РЅРёР№ С‚РѕРєРµРЅ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°." });
 
     var isAdmin = role == UserRole.Admin.ToString();
     var isOwner = request.CreatedByUserId == userId;
@@ -192,7 +216,7 @@ public class AnimalRequestsController : ControllerBase {
     _context.AnimalRequests.Remove(request);
     await _context.SaveChangesAsync();
 
-    return Ok(new { message = "Заявку видалено." });
+    return Ok(new { message = "Р—Р°СЏРІРєСѓ РІРёРґР°Р»РµРЅРѕ." });
   }
 
   private static string MapStatusToFrontend (RequestStatus status) {

@@ -105,7 +105,6 @@ const ProfilePage = () => {
 							cursor: 'pointer',
 							fontSize: 14,
 							border: '2px solid #060d1f',
-							title: 'Змінити фото',
 						}}>
 							✏️
 							<input

@@ -33,10 +33,11 @@ export interface CreateRequestPayload {
 	title: string
 	description: string
 	location: string
-	animalType: string
+	animalType: number
 	latitude?: number | null
 	longitude?: number | null
 	photoUrl?: string | null
+	photo?: File | null
 	region?: string | null
 	condition: number
 	urgencyLevel: number
@@ -141,22 +142,27 @@ export async function getRequestById(id: number): Promise<RequestItem> {
 export async function createRequest(
 	payload: CreateRequestPayload,
 ): Promise<{ id: number; message: string }> {
+	const formData = new FormData()
+	formData.append('title', payload.title)
+	formData.append('description', payload.description)
+	formData.append('location', payload.location)
+	formData.append('animalType', String(payload.animalType))
+	formData.append('latitude', payload.latitude?.toString() ?? '')
+	formData.append('longitude', payload.longitude?.toString() ?? '')
+	formData.append('photoUrl', payload.photoUrl ?? '')
+	formData.append('region', payload.region ?? '')
+	formData.append('condition', String(payload.condition))
+	formData.append('urgencyLevel', String(payload.urgencyLevel))
+	formData.append('address', payload.address ?? '')
+
+	if (payload.photo) {
+		formData.append('photo', payload.photo)
+	}
+
 	const response = await fetch(REQUESTS_API, {
 		method: 'POST',
-		headers: authHeaders(true),
-		body: JSON.stringify({
-			title: payload.title,
-			description: payload.description,
-			location: payload.location,
-			animalType: payload.animalType,
-			latitude: payload.latitude ?? null,
-			longitude: payload.longitude ?? null,
-			photoUrl: payload.photoUrl ?? null,
-			region: payload.region ?? null,
-			condition: payload.condition,
-			urgencyLevel: payload.urgencyLevel,
-			address: payload.address ?? null,
-		}),
+		headers: authHeaders(),
+		body: formData,
 	})
 
 	if (!response.ok) {

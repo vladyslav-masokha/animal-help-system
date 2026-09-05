@@ -16,12 +16,14 @@ const CreateRequestPage = () => {
 	const [latitude, setLatitude] = useState<string>('')
 	const [longitude, setLongitude] = useState<string>('')
 	const [photoPreview, setPhotoPreview] = useState<string | null>(null)
+	const [photo, setPhoto] = useState<File | null>(null)
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState('')
 
 	const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const file = event.target.files?.[0]
-		if (!file) { setPhotoPreview(null); return }
+		if (!file) { setPhoto(null); setPhotoPreview(null); return }
+		setPhoto(file)
 		setPhotoPreview(URL.createObjectURL(file))
 	}
 
@@ -39,7 +41,7 @@ const CreateRequestPage = () => {
 				title: title.trim(),
 				description: description.trim(),
 				location: location.trim(),
-				animalType: animalType.trim(),
+				animalType: Number(animalType),
 				region: region.trim() || null,
 				address: address.trim() || null,
 				condition,
@@ -47,6 +49,7 @@ const CreateRequestPage = () => {
 				latitude: latitude.trim() ? Number(latitude) : null,
 				longitude: longitude.trim() ? Number(longitude) : null,
 				photoUrl: null,
+				photo,
 			})
 			navigate('/requests')
 		} catch (err) {
@@ -104,13 +107,17 @@ const CreateRequestPage = () => {
 					<div className='form-grid'>
 						<div className='form-group'>
 							<label htmlFor='animalType'>Тип тварини *</label>
-							<input
+							<select
 								id='animalType'
-								type='text'
 								value={animalType}
 								onChange={e => setAnimalType(e.target.value)}
-								placeholder='Собака, кіт, птах...'
-							/>
+							>
+								<option value='' disabled>Оберіть тип</option>
+								<option value='0'>Собака</option>
+								<option value='1'>Кіт</option>
+								<option value='2'>Птах</option>
+								<option value='3'>Інше</option>
+							</select>
 						</div>
 
 						<div className='form-group'>

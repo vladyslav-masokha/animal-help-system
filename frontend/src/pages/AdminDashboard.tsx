@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getRequests, type RequestItem } from '../services/requestService'
+import { getAllRequests, type RequestItem } from '../services/requestService'
 
 export default function AdminDashboard() {
 	const [stats, setStats] = useState({
@@ -10,7 +10,7 @@ export default function AdminDashboard() {
 
 	useEffect(() => {
 		const load = async () => {
-			const requests: RequestItem[] = await getRequests()
+			const requests: RequestItem[] = await getAllRequests()
 
 			const total = requests.length
 			const active = requests.filter(r => r.status === 'In Progress').length
