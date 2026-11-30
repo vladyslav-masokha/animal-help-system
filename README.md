@@ -454,10 +454,9 @@ docker start animal-help-postgres
 
 ## 👥 Автори
 
-Проєкт розробили:
+Проєкт розробив:
 
 - **Vladyslav Masokha**
-- **Daria Yakymenko**
 
 ## 📄 Ліцензія
 
