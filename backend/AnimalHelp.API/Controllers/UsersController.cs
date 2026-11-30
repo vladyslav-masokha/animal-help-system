@@ -1,5 +1,7 @@
-﻿using AnimalHelp.API.Data;
+﻿using System.Security.Claims;
+using AnimalHelp.API.Data;
 using AnimalHelp.API.Enums;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -67,6 +69,52 @@ namespace AnimalHelp.API.Controllers {
       };
 
       return Ok(response);
+    }
+
+    [Authorize]
+    [HttpGet("me/avatar")]
+    public async Task<IActionResult> GetMyAvatar () {
+      var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+      if (!int.TryParse(userIdClaim, out var userId))
+        return Unauthorized();
+
+      var user = await _context.Users.FindAsync(userId);
+      if (user?.AvatarImage == null)
+        return NotFound();
+
+      return File(user.AvatarImage, user.AvatarContentType ?? "application/octet-stream");
+    }
+
+    [Authorize]
+    [HttpPut("me/avatar")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UpdateMyAvatar ([FromForm] IFormFile photo) {
+      if (photo == null || photo.Length == 0)
+        return BadRequest(new { message = "Оберіть зображення для аватара." });
+
+      if (!photo.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        return BadRequest(new { message = "Можна завантажувати лише зображення." });
+
+      const long maxPhotoSize = 5 * 1024 * 1024;
+      if (photo.Length > maxPhotoSize)
+        return BadRequest(new { message = "Розмір фото не повинен перевищувати 5 МБ." });
+
+      var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+      if (!int.TryParse(userIdClaim, out var userId))
+        return Unauthorized();
+
+      var user = await _context.Users.FindAsync(userId);
+      if (user == null)
+        return NotFound();
+
+      await using var stream = new MemoryStream();
+      await photo.CopyToAsync(stream);
+
+      user.AvatarImage = stream.ToArray();
+      user.AvatarContentType = photo.ContentType;
+      await _context.SaveChangesAsync();
+
+      return NoContent();
     }
 
     [HttpPost]

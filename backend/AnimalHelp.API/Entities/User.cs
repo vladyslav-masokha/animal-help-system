@@ -16,6 +16,10 @@ namespace AnimalHelp.API.Entities {
 
     public string? Region { get; set; }
 
+    public byte[]? AvatarImage { get; set; }
+
+    public string? AvatarContentType { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<AnimalRequest> CreatedRequests { get; set; } = new List<AnimalRequest>();

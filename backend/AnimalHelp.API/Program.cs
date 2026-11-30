@@ -1,10 +1,14 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Globalization;
 using AnimalHelp.API.Data;
 using AnimalHelp.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -53,7 +57,9 @@ builder.Services.AddCors(options => {
   options.AddPolicy("AllowFrontend", policy =>
   {
     policy
-        .WithOrigins("http://localhost:5173")
+        .WithOrigins(
+            "http://localhost:5173",
+            "http://127.0.0.1:5173")
         .AllowAnyHeader()
         .AllowAnyMethod();
   });

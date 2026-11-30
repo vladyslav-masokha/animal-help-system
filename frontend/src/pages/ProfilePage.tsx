@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { getUser } from '../utils/auth'
+import { useEffect, useState } from 'react'
+import { getToken, getUser } from '../utils/auth'
+
+const API_URL = 'http://localhost:5262/api'
 
 const roleLabels: Record<string, string> = {
 	Admin: 'Адміністратор',
@@ -32,6 +34,8 @@ const roleTextColors: Record<string, string> = {
 const ProfilePage = () => {
 	const user = getUser()
 	const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+	const [avatarError, setAvatarError] = useState('')
+	const [isUploadingAvatar, setIsUploadingAvatar] = useState(false)
 
 	const initials = user?.fullName
 		? user.fullName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
@@ -40,10 +44,55 @@ const ProfilePage = () => {
 	const role = user?.role ?? 'User'
 	const roleLabel = roleLabels[role] ?? role
 
-	const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+	useEffect(() => {
+		const token = getToken()
+		if (!token) return
+
+		let objectUrl: string | null = null
+		fetch(`${API_URL}/users/me/avatar`, {
+			headers: { Authorization: `Bearer ${token}` },
+		})
+			.then(response => (response.ok ? response.blob() : null))
+			.then(blob => {
+				if (!blob) return
+				objectUrl = URL.createObjectURL(blob)
+				setAvatarUrl(objectUrl)
+			})
+			.catch(() => undefined)
+
+		return () => {
+			if (objectUrl) URL.revokeObjectURL(objectUrl)
+		}
+	}, [])
+
+	const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0]
-		if (file) {
+		if (!file) return
+
+		setAvatarError('')
+		setIsUploadingAvatar(true)
+		try {
+			const token = getToken()
+			if (!token) throw new Error('Потрібно увійти в акаунт ще раз.')
+
+			const formData = new FormData()
+			formData.append('photo', file)
+			const response = await fetch(`${API_URL}/users/me/avatar`, {
+				method: 'PUT',
+				headers: { Authorization: `Bearer ${token}` },
+				body: formData,
+			})
+			if (!response.ok) throw new Error(await response.text())
+
 			setAvatarUrl(URL.createObjectURL(file))
+			window.dispatchEvent(new Event('avatar-updated'))
+		} catch (error) {
+			setAvatarError(
+				error instanceof Error ? error.message : 'Не вдалося зберегти фото.',
+			)
+		} finally {
+			setIsUploadingAvatar(false)
+			e.target.value = ''
 		}
 	}
 
@@ -103,6 +152,7 @@ const ProfilePage = () => {
 							alignItems: 'center',
 							justifyContent: 'center',
 							cursor: 'pointer',
+							opacity: isUploadingAvatar ? 0.6 : 1,
 							fontSize: 14,
 							border: '2px solid #060d1f',
 						}}>
@@ -111,6 +161,7 @@ const ProfilePage = () => {
 								type='file'
 								accept='image/*'
 								onChange={handleAvatarChange}
+								disabled={isUploadingAvatar}
 								style={{ display: 'none' }}
 							/>
 						</label>
@@ -149,27 +200,11 @@ const ProfilePage = () => {
 						</p>
 					</div>
 
-					{/* Quick stats */}
-					<div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-						{[
-							{ label: 'Заявки', value: '—', icon: '📋' },
-							{ label: 'Виконано', value: '—', icon: '✅' },
-						].map(stat => (
-							<div key={stat.label} style={{
-								padding: '16px 20px',
-								borderRadius: 16,
-								background: 'rgba(255,255,255,0.03)',
-								border: '1px solid rgba(255,255,255,0.07)',
-								textAlign: 'center',
-								minWidth: 80,
-							}}>
-								<div style={{ fontSize: 22, marginBottom: 4 }}>{stat.icon}</div>
-								<div style={{ fontFamily: "'Unbounded', sans-serif", fontSize: 20, fontWeight: 800 }}>{stat.value}</div>
-								<div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginTop: 2 }}>{stat.label}</div>
-							</div>
-						))}
-					</div>
 				</div>
+
+				{avatarError && (
+					<p style={{ color: '#fca5a5', margin: '0 0 16px' }}>{avatarError}</p>
+				)}
 
 				{/* Info grid */}
 				<div style={{

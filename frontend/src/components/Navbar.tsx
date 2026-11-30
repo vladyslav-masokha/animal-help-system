@@ -1,14 +1,47 @@
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { getUser, isAdmin, isAuthenticated, logout } from '../utils/auth'
+import { getToken, getUser, isAdmin, isAuthenticated, logout } from '../utils/auth'
+
+const API_URL = 'http://localhost:5262/api'
 
 export default function Navbar() {
 	const navigate = useNavigate()
 	const loggedIn = isAuthenticated()
 	const admin = isAdmin()
 	const user = getUser()
+	const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+	const [avatarRevision, setAvatarRevision] = useState(0)
+
+	useEffect(() => {
+		const refreshAvatar = () => setAvatarRevision(value => value + 1)
+		window.addEventListener('avatar-updated', refreshAvatar)
+		return () => window.removeEventListener('avatar-updated', refreshAvatar)
+	}, [])
+
+	useEffect(() => {
+		const token = getToken()
+		if (!token) return
+
+		let objectUrl: string | null = null
+		fetch(`${API_URL}/users/me/avatar`, {
+			headers: { Authorization: `Bearer ${token}` },
+		})
+			.then(response => (response.ok ? response.blob() : null))
+			.then(blob => {
+				if (!blob) return
+				objectUrl = URL.createObjectURL(blob)
+				setAvatarUrl(objectUrl)
+			})
+			.catch(() => undefined)
+
+		return () => {
+			if (objectUrl) URL.revokeObjectURL(objectUrl)
+		}
+	}, [loggedIn, avatarRevision])
 
 	const handleLogout = () => {
 		logout()
+		setAvatarUrl(null)
 		navigate('/login')
 	}
 
@@ -33,7 +66,13 @@ export default function Navbar() {
 							<Link to='/requests/create'>+ Створити</Link>
 							{admin && <Link to='/admin'>Адмін</Link>}
 							<Link to='/profile' className='nav-profile'>
-								<span className='nav-avatar'>{initials}</span>
+								<span className='nav-avatar'>
+									{avatarUrl ? (
+										<img src={avatarUrl} alt='' className='nav-avatar-image' />
+									) : (
+										initials
+									)}
+								</span>
 								{user?.fullName?.split(' ')[0] ?? 'Профіль'}
 							</Link>
 							<button className='logout-btn' onClick={handleLogout}>

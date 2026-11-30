@@ -1,8 +1,8 @@
 import {
 	GoogleMap,
 	InfoWindow,
-	LoadScript,
 	Marker,
+	useJsApiLoader,
 } from '@react-google-maps/api'
 import { useMemo, useState } from 'react'
 import type { RequestItem } from '../services/requestService'
@@ -39,6 +39,10 @@ export default function MapPage({ requests }: MapPageProps) {
 		mappableRequests.find(request => request.id === selectedId) ?? null
 
 	const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined
+	const { isLoaded, loadError } = useJsApiLoader({
+		id: 'animal-help-google-maps',
+		googleMapsApiKey: apiKey ?? '',
+	})
 
 	const mapCenter = useMemo(() => {
 		if (mappableRequests.length === 0) {
@@ -76,6 +80,22 @@ export default function MapPage({ requests }: MapPageProps) {
 		)
 	}
 
+	if (loadError) {
+		return (
+			<div className='map-fallback'>
+				Не вдалося завантажити Google Maps. Перевірте, що для ключа
+				увімкнено <code>Maps JavaScript API</code>, підключено білінг, а в
+				обмеженнях HTTP referrer дозволено
+				<code>http://127.0.0.1:5173/*</code> або
+				<code>http://localhost:5173/*</code>.
+			</div>
+		)
+	}
+
+	if (!isLoaded) {
+		return <div className='map-fallback'>Завантаження карти…</div>
+	}
+
 	if (mappableRequests.length === 0) {
 		return (
 			<div className='map-fallback'>
@@ -87,63 +107,61 @@ export default function MapPage({ requests }: MapPageProps) {
 
 	return (
 		<div className='map-shell'>
-			<LoadScript googleMapsApiKey={apiKey}>
-				<GoogleMap
-					mapContainerStyle={containerStyle}
-					center={mapCenter}
-					zoom={mappableRequests.length === 1 ? 12 : 6}
-					options={{
-						zoomControl: true,
-						streetViewControl: false,
-						mapTypeControl: false,
-						fullscreenControl: true,
-					}}
-				>
-					{mappableRequests.map(request => (
-						<Marker
-							key={request.id}
-							position={{
-								lat: request.latitude as number,
-								lng: request.longitude as number,
-							}}
-							title={request.title}
-							onClick={() => setSelectedId(request.id)}
-						/>
-					))}
+			<GoogleMap
+				mapContainerStyle={containerStyle}
+				center={mapCenter}
+				zoom={mappableRequests.length === 1 ? 12 : 6}
+				options={{
+					zoomControl: true,
+					streetViewControl: false,
+					mapTypeControl: false,
+					fullscreenControl: true,
+				}}
+			>
+				{mappableRequests.map(request => (
+					<Marker
+						key={request.id}
+						position={{
+							lat: request.latitude as number,
+							lng: request.longitude as number,
+						}}
+						title={request.title}
+						onClick={() => setSelectedId(request.id)}
+					/>
+				))}
 
-					{selectedRequest && (
-						<InfoWindow
-							position={{
-								lat: selectedRequest.latitude as number,
-								lng: selectedRequest.longitude as number,
-							}}
-							onCloseClick={() => setSelectedId(null)}
-						>
-							<div className='map-popup'>
-								<span
-									className={`map-status ${popupStatusClass(
-										selectedRequest.status,
-									)}`}
-								>
-									{statusLabel(selectedRequest.status)}
-								</span>
-								<h3>{selectedRequest.title}</h3>
-								<p>{selectedRequest.description}</p>
-								<div className='map-popup-meta'>
-									<strong>Локація:</strong> {selectedRequest.location}
-								</div>
-								<div className='map-popup-meta'>
-									<strong>Тип тварини:</strong> {selectedRequest.animalType}
-								</div>
-								<div className='map-popup-meta'>
-									<strong>Координати:</strong> {selectedRequest.latitude},{' '}
-									{selectedRequest.longitude}
-								</div>
+				{selectedRequest && (
+					<InfoWindow
+						position={{
+							lat: selectedRequest.latitude as number,
+							lng: selectedRequest.longitude as number,
+						}}
+						onCloseClick={() => setSelectedId(null)}
+					>
+						<div className='map-popup'>
+							<span
+								className={`map-status ${popupStatusClass(
+									selectedRequest.status,
+								)}`}
+							>
+								{statusLabel(selectedRequest.status)}
+							</span>
+							<h3>{selectedRequest.title}</h3>
+							<p>{selectedRequest.description}</p>
+							<div className='map-popup-meta'>
+								<strong>Локація:</strong> {selectedRequest.location}
 							</div>
-						</InfoWindow>
-					)}
-				</GoogleMap>
-			</LoadScript>
+							<div className='map-popup-meta'>
+								<strong>Тип тварини:</strong> {selectedRequest.animalType}
+							</div>
+							<div className='map-popup-meta'>
+								<strong>Координати:</strong> {selectedRequest.latitude},{' '}
+								{selectedRequest.longitude}
+							</div>
+						</div>
+					</InfoWindow>
+				)}
+			</GoogleMap>
 		</div>
 	)
 }
