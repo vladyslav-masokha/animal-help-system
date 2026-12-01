@@ -1,7 +1,8 @@
 import { getToken } from '../utils/auth'
 
-const API_BASE = 'http://localhost:5262/api'
-const APP_BASE = 'http://localhost:5262'
+const API_BASE =
+	import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5262/api'
+const APP_BASE = API_BASE.replace(/\/api\/?$/, '')
 const REQUESTS_API = `${API_BASE}/animalrequests`
 
 export type RequestStatus = 'Pending' | 'In Progress' | 'Completed'

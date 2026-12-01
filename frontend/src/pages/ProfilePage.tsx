@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getToken, getUser } from '../utils/auth'
 
-const API_URL = 'http://localhost:5262/api'
+const API_URL =
+	import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5262/api'
 
 const roleLabels: Record<string, string> = {
 	Admin: 'Адміністратор',

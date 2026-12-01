@@ -35,6 +35,7 @@
 - додавання опису, адреси, координат і фото;
 - перегляд актуальних заявок;
 - відстеження статусу заявки.
+- зміна фото профілю — аватар зберігається в PostgreSQL.
 
 ### 🦺 Волонтер
 
@@ -50,6 +51,7 @@
 - видалення неактуальних заявок;
 - перегляд користувачів;
 - контроль даних у системі.
+- перегляд заявок з координатами на Google Maps.
 
 ## 🧱 Технологічний стек
 
@@ -63,6 +65,7 @@
 | Npgsql | Провайдер PostgreSQL для .NET |
 | JWT Bearer | Авторизація та захист API |
 | Swagger / OpenAPI | Документація та тестування API |
+| PostgreSQL `bytea` | Зберігання аватарів користувачів |
 
 ### Frontend
 
@@ -71,6 +74,7 @@
 | React | Клієнтський інтерфейс |
 | TypeScript | Типізація frontend-коду |
 | Vite | Швидке середовище розробки |
+| Google Maps JavaScript API | Відображення заявок на карті в адмінпанелі |
 | CSS | Стилізація інтерфейсу |
 
 ### DevOps / Tools
@@ -90,7 +94,7 @@ animal-help-system/
 │       ├── Controllers/
 │       ├── Data/
 │       ├── DTOs/
-│       ├── Models/
+│       ├── Entities/
 │       ├── Migrations/
 │       ├── Program.cs
 │       ├── appsettings.json
@@ -119,6 +123,8 @@ animal-help-system/
 - `Phone`
 - `Role`
 - `Region`
+- `AvatarImage`
+- `AvatarContentType`
 - `CreatedAt`
 
 ### AnimalRequest
@@ -141,6 +147,10 @@ animal-help-system/
 - `CreatedAt`
 - `UpdatedAt`
 - `CreatedByUserId`
+
+Фото заявки, завантажене через форму, зберігається у
+`backend/AnimalHelp.API/wwwroot/uploads`. Аватар користувача зберігається
+безпосередньо в PostgreSQL.
 
 ### Shelter
 
@@ -184,7 +194,7 @@ animal-help-system/
   "description": "Після обстрілу залишився поранений собака. Потрібна евакуація з небезпечної території та ветеринарна допомога.",
   "animalType": 0,
   "condition": 3,
-  "urgencyLevel": 4,
+  "urgencyLevel": 3,
   "address": "Покровський район, Донецька область",
   "latitude": 48.2820,
   "longitude": 37.1750,
@@ -232,7 +242,11 @@ docker start animal-help-postgres
 backend/AnimalHelp.API/appsettings.json
 ```
 
-Приклад конфігурації:
+У `appsettings.json` вже є шаблон. Перед запуском замініть
+`YOUR_PASSWORD` і `CHANGE_ME_TO_A_LONG_SECRET_KEY` локальними значеннями.
+Не додавайте справжні ключі або паролі до Git.
+
+Приклад локальної конфігурації:
 
 ```json
 {
@@ -271,11 +285,16 @@ http://localhost:5262/swagger
 
 ### 5. Налаштування frontend
 
-У frontend-папці створити або перевірити файл `.env`:
+У frontend-папці створіть або перевірте файл `.env`:
 
 ```env
 VITE_API_BASE_URL=http://localhost:5262/api
+VITE_GOOGLE_MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY
 ```
+
+`VITE_GOOGLE_MAPS_API_KEY` потрібний лише для карти в адмінпанелі. Для ключа
+в Google Cloud увімкніть **Maps JavaScript API**, підключіть білінг і дозвольте
+HTTP referrer `http://localhost:5173/*` або `http://127.0.0.1:5173/*`.
 
 ### 6. Запуск frontend
 
@@ -313,7 +332,7 @@ POST /api/auth/login
 GET    /api/animalrequests
 GET    /api/animalrequests/{id}
 POST   /api/animalrequests
-PUT    /api/animalrequests/{id}
+PUT    /api/animalrequests/{id}/status
 DELETE /api/animalrequests/{id}
 ```
 
@@ -321,15 +340,24 @@ DELETE /api/animalrequests/{id}
 
 ```http
 GET /api/users
+GET /api/users/me/avatar
+PUT /api/users/me/avatar
 ```
 
 ### Shelters
 
 ```http
 GET    /api/shelters
+GET    /api/shelters/{id}
 POST   /api/shelters
 PUT    /api/shelters/{id}
-DELETE /api/shelters/{id}
+```
+
+### Map
+
+```http
+GET /api/map/requests
+GET /api/map/shelters
 ```
 
 ## 🧪 Приклад тестування API
@@ -386,6 +414,7 @@ Users
 AnimalRequests
 Shelters
 RequestStatusHistories
+AnimalPhotos
 ```
 
 ## 🛟 Типові проблеми та рішення
@@ -426,6 +455,17 @@ docker start animal-help-postgres
 - чи backend доступний за адресою `http://localhost:5262`;
 - чи правильні email і пароль.
 
+### Карта не завантажується
+
+Перевірити:
+
+- чи є `VITE_GOOGLE_MAPS_API_KEY` у `frontend/.env`;
+- чи увімкнено **Maps JavaScript API** та білінг для цього ключа;
+- чи додано `http://localhost:5173/*` або `http://127.0.0.1:5173/*` до
+  дозволених HTTP referrer ключа;
+- чи в заявок задані коректні десяткові координати, наприклад `48.2820` і
+  `37.1750`.
+
 ### Заявки показують неправильний регіон
 
 Регіон може братися з користувача, який створив заявку. Потрібно перевірити `CreatedByUserId` у таблиці `AnimalRequests` та поле `Region` у таблиці `Users`.
@@ -443,10 +483,8 @@ docker start animal-help-postgres
 
 У майбутньому систему можна розширити такими можливостями:
 
-- інтерактивна мапа заявок;
 - фільтрація за областю, типом тварини та терміновістю;
 - повідомлення для волонтерів;
-- завантаження фото напряму на сервер;
 - історія зміни статусів;
 - кабінет волонтера;
 - інтеграція з притулками;
